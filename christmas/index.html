@@ -344,7 +344,7 @@ footer{animation:softIn .9s .44s cubic-bezier(.2,.75,.2,1) both}
 .soft-overlay{position:fixed;inset:0;z-index:44;display:grid;place-items:center;padding:20px;background:rgba(2,8,6,.68);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .soft-overlay[hidden]{display:none!important}
 .soft-card{position:relative;width:min(92vw,460px);max-height:88vh;max-height:88dvh;overflow:auto;padding:26px 26px 20px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(165deg,#10231a,#0a1712);box-shadow:0 30px 90px #000b,inset 0 1px 0 #ffffff0a;color:var(--text-main);font-size:13px;line-height:1.8;animation:panelIn .38s cubic-bezier(.2,.8,.2,1) both;transition:color .8s ease,border-color .8s ease}
-.soft-close{position:absolute;top:12px;right:12px;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--text-soft);font-size:21px;line-height:1;font-family:Georgia,serif}
+.soft-close{position:absolute;z-index:2;top:12px;right:12px;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--text-soft);font-size:21px;line-height:1;font-family:Georgia,serif}
 .soft-close:hover:not(:disabled){background:rgba(var(--ui-glow),.14);border-color:var(--line)}
 .soft-kicker{margin:0 0 8px;padding-right:24px;font-family:Georgia,"Times New Roman",serif;font-size:9.5px;letter-spacing:2.5px;line-height:1.6;color:var(--accent);opacity:.9}
 .soft-card h2{margin:0 0 7px;padding-right:10px;font-family:Georgia,"Songti SC",SimSun,serif;font-weight:400;font-size:22px;letter-spacing:2px;line-height:1.55;color:var(--accent-bright)}
