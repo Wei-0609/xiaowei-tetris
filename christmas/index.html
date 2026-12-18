@@ -1380,9 +1380,11 @@ function applyThemeToCss(theme) {
  * ========================================================================== */
 
 const LAST_CHRISTMAS_AUDIO_CDN = "https://testingcf.jsdelivr.net/gh/Wei-0609/xiaowei-tetris@main/christmas/audio/";
+const LAST_CHRISTMAS_AUDIO_CDN_BACKUP = "https://gcore.jsdelivr.net/gh/Wei-0609/xiaowei-tetris@main/christmas/audio/";
 const LAST_CHRISTMAS_AUDIO_ORIGIN = "https://wei-0609.github.io/xiaowei-tetris/christmas/audio/";
 const lastChristmasSources = (name) => [
   LAST_CHRISTMAS_AUDIO_CDN + name + "-96.mp3",
+  LAST_CHRISTMAS_AUDIO_CDN_BACKUP + name + "-96.mp3",
   LAST_CHRISTMAS_AUDIO_ORIGIN + name + "-96.mp3",
 ];
 
