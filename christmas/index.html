@@ -489,7 +489,7 @@ body.theme-animating,body.theme-animating *:not(#scene canvas){transition:none!i
         <div class="music-info">
           <strong id="music-title" class="music-title">Last Christmas</strong>
           <span id="music-artist" class="music-artist">霉霉 Taylor Swift</span>
-          <span id="music-full-link" class="music-full-link">完整版 3:28 · 320k</span>
+          <span id="music-full-link" class="music-full-link">完整版 3:28 · 流畅音质</span>
         </div>
       </div>
       <label class="threshold-label" for="music-track">版本
@@ -499,7 +499,7 @@ body.theme-animating,body.theme-animating *:not(#scene canvas){transition:none!i
       </label>
       <label class="threshold-label" for="music-volume">音量 <output id="music-volume-output">55%</output></label>
       <input id="music-volume" type="range" min="0" max="100" step="1" value="55">
-      <p class="music-note">三首完整版 · 320k 音质 · 点播时才加载</p>
+      <p class="music-note">三首完整版 · 流畅音质 · 点播时才加载</p>
     </div>
 
     <details class="lighting-settings">
@@ -1373,12 +1373,18 @@ function applyThemeToCss(theme) {
 }
 
 /* ============================================================================
- * 背景音乐：Last Christmas · 三个版本（完整版 · 320k MP3）
+ * 背景音乐：Last Christmas · 三个版本（完整版 · 96k 流畅 MP3）
  * 音频文件随站点一起发布在 GitHub Pages 的 audio/ 目录，点播时才加载。
+ * 优先走 jsDelivr 国内加速线路；若线路不可用或 6.5 秒内还没缓冲好，自动换回 GitHub Pages。
  * 打开页面不会自动播放：要等访客自己点顶部的「♪ 音乐」或设置里的「背景音乐」。
  * ========================================================================== */
 
-const LAST_CHRISTMAS_AUDIO_BASE = "https://wei-0609.github.io/xiaowei-tetris/christmas/audio/";
+const LAST_CHRISTMAS_AUDIO_CDN = "https://testingcf.jsdelivr.net/gh/Wei-0609/xiaowei-tetris@main/christmas/audio/";
+const LAST_CHRISTMAS_AUDIO_ORIGIN = "https://wei-0609.github.io/xiaowei-tetris/christmas/audio/";
+const lastChristmasSources = (name) => [
+  LAST_CHRISTMAS_AUDIO_CDN + name + "-96.mp3",
+  LAST_CHRISTMAS_AUDIO_ORIGIN + name + "-96.mp3",
+];
 
 const LAST_CHRISTMAS_TRACKS = [
   {
@@ -1386,7 +1392,7 @@ const LAST_CHRISTMAS_TRACKS = [
     optionLabel: "霉霉 Taylor Swift",
     artistLabel: "霉霉 Taylor Swift",
     title: "Last Christmas",
-    audioUrl: LAST_CHRISTMAS_AUDIO_BASE + "last-christmas-taylor.mp3",
+    audioUrls: lastChristmasSources("last-christmas-taylor"),
     durationLabel: "3:28",
     artwork:
       "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/a3/54/a4/a354a415-726e-abdc-6b85-b3b3816a1dc2/08PNDIM05593.rgb.jpg/300x300bb.jpg",
@@ -1396,7 +1402,7 @@ const LAST_CHRISTMAS_TRACKS = [
     optionLabel: "A妹 Ariana Grande",
     artistLabel: "A妹 Ariana Grande",
     title: "Last Christmas",
-    audioUrl: LAST_CHRISTMAS_AUDIO_BASE + "last-christmas-ariana.mp3",
+    audioUrls: lastChristmasSources("last-christmas-ariana"),
     durationLabel: "3:24",
     artwork:
       "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/8d/a9/f4/8da9f441-0ed7-feb8-248a-60305bae6ee9/13UAEIM36173.rgb.jpg/300x300bb.jpg",
@@ -1406,7 +1412,7 @@ const LAST_CHRISTMAS_TRACKS = [
     optionLabel: "Wham!（原版）",
     artistLabel: "Wham!（原版）",
     title: "Last Christmas",
-    audioUrl: LAST_CHRISTMAS_AUDIO_BASE + "last-christmas-wham.mp3",
+    audioUrls: lastChristmasSources("last-christmas-wham"),
     durationLabel: "4:25",
     artwork:
       "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/eb/4a/f9/eb4af984-fc68-56ab-7b89-1d070c04e1dd/5099765318524.jpg/300x300bb.jpg",
@@ -1426,16 +1432,20 @@ class LastChristmasPlayer {
     this.status = "idle"; // idle | loading | playing | paused | error
     this.onChange = null;
     this.advanceTimer = 0;
+    this.sourceWatchdog = 0;
+    this.sourceIndex = 0;
     this.audio = new Audio();
     this.audio.preload = "none";
     this.audio.volume = this.volume;
     this.audio.addEventListener("playing", () => {
+      this.clearSourceWatchdog();
       this.playing = true;
       this.started = true;
       this.status = "playing";
       this.emit();
     });
     this.audio.addEventListener("pause", () => {
+      this.clearSourceWatchdog();
       if (!this.playing) return;
       this.playing = false;
       this.status = this.started ? "paused" : "idle";
@@ -1443,6 +1453,7 @@ class LastChristmasPlayer {
     });
     this.audio.addEventListener("ended", () => this.handleEnded());
     this.audio.addEventListener("error", () => {
+      if (this.tryNextSource()) return;
       this.playing = false;
       this.status = "error";
       this.emit();
@@ -1475,6 +1486,54 @@ class LastChristmasPlayer {
     }
   }
 
+  clearSourceWatchdog() {
+    if (this.sourceWatchdog) {
+      clearTimeout(this.sourceWatchdog);
+      this.sourceWatchdog = 0;
+    }
+  }
+
+  currentAudioUrl() {
+    const urls = this.currentTrack.audioUrls || [];
+    return urls[Math.min(this.sourceIndex, Math.max(0, urls.length - 1))] || "";
+  }
+
+  /** 切换到第 index 条线路；只有 shouldPlay 为真时才真的开始播放 */
+  useSource(index, shouldPlay) {
+    const urls = this.currentTrack.audioUrls || [];
+    if (!urls[index]) return false;
+    this.clearAdvance();
+    this.clearSourceWatchdog();
+    this.sourceIndex = index;
+    this.playing = false;
+    this.audio.pause();
+    this.audio.preload = shouldPlay ? "auto" : "none";
+    this.audio.src = urls[index];
+    this.audio.volume = this.volume;
+    this.audio.load();
+    this.status = shouldPlay ? "loading" : this.started ? "paused" : "idle";
+    this.emit();
+    if (shouldPlay) this.play();
+    return true;
+  }
+
+  tryNextSource() {
+    if (this.sourceIndex + 1 >= (this.currentTrack.audioUrls || []).length) return false;
+    return this.useSource(this.sourceIndex + 1, this.enabled || this.playing);
+  }
+
+  /** 线路连得上但太慢时也自动换线：6.5 秒还没拿到可连续播放的数据就切到下一条 */
+  armSourceWatchdog() {
+    this.clearSourceWatchdog();
+    if (this.sourceIndex + 1 >= (this.currentTrack.audioUrls || []).length) return;
+    this.sourceWatchdog = setTimeout(() => {
+      this.sourceWatchdog = 0;
+      if (this.status === "loading" && this.audio.readyState < 3) {
+        this.useSource(this.sourceIndex + 1, true);
+      }
+    }, 6500);
+  }
+
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, Number(value) / 100));
     this.audio.volume = this.volume;
@@ -1484,17 +1543,9 @@ class LastChristmasPlayer {
   /** 载入某个版本；只有 shouldPlay 为真时才自动开始播放 */
   loadTrack(key, shouldPlay) {
     const track = LAST_CHRISTMAS_MAP[key] || LAST_CHRISTMAS_TRACKS[0];
-    this.clearAdvance();
-    this.playing = false;
-    this.audio.pause();
     this.currentKey = track.key;
-    this.audio.preload = shouldPlay ? "auto" : "none";
-    this.audio.src = track.audioUrl;
-    this.audio.volume = this.volume;
-    this.audio.load();
-    this.status = shouldPlay ? "loading" : this.started ? "paused" : "idle";
-    this.emit();
-    if (shouldPlay) this.play();
+    this.sourceIndex = 0;
+    this.useSource(0, shouldPlay);
   }
 
   setTrack(value) {
@@ -1503,6 +1554,8 @@ class LastChristmasPlayer {
     const key = trackKey === "auto" ? this.currentKey : trackKey;
     if (!this.started && !this.playing) {
       this.clearAdvance();
+      this.clearSourceWatchdog();
+      this.sourceIndex = 0;
       this.currentKey = LAST_CHRISTMAS_MAP[key] ? key : LAST_CHRISTMAS_TRACKS[0].key;
       this.status = "idle";
       this.emit();
@@ -1533,13 +1586,14 @@ class LastChristmasPlayer {
     this.clearAdvance();
     if (!this.audio.getAttribute("src") || this.audio.error || this.status === "error") {
       this.audio.preload = "auto";
-      this.audio.src = this.currentTrack.audioUrl;
+      this.audio.src = this.currentAudioUrl();
       this.audio.volume = this.volume;
       this.audio.load();
     }
     if (this.audio.ended) this.audio.currentTime = 0;
     this.status = "loading";
     this.emit();
+    this.armSourceWatchdog();
     try {
       await this.audio.play();
       if (!this.playing) {
@@ -1557,6 +1611,7 @@ class LastChristmasPlayer {
 
   pause() {
     this.clearAdvance();
+    this.clearSourceWatchdog();
     if (!this.playing && !this.started) {
       this.status = "idle";
       this.emit();
@@ -6781,7 +6836,7 @@ function updateMusicUI() {
     dom.musicToggle.title = active ? "暂停背景音乐" : "播放背景音乐";
   }
   if (dom.musicEnabled) dom.musicEnabled.checked = music.enabled;
-  const labels = { idle: "未播放", loading: "加载完整版…", playing: "播放中", paused: "已暂停", error: "加载失败" };
+  const labels = { idle: "未播放", loading: "缓冲中…", playing: "播放中", paused: "已暂停", error: "加载失败" };
   if (dom.musicNow) {
     dom.musicNow.textContent = labels[music.status] || "未播放";
   }
@@ -6792,7 +6847,7 @@ function updateMusicUI() {
     dom.musicCover.src = track.artwork;
     dom.musicCover.alt = `Last Christmas - ${track.artistLabel} 专辑封面`;
   }
-  if (dom.musicFullLink) dom.musicFullLink.textContent = `完整版 ${track.durationLabel} · 320k`;
+  if (dom.musicFullLink) dom.musicFullLink.textContent = `完整版 ${track.durationLabel} · 流畅音质`;
   if (dom.musicTrack) dom.musicTrack.value = music.track;
 }
 
